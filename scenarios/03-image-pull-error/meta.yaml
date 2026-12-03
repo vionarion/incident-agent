@@ -1,0 +1,13 @@
+name: image-pull-error
+wait_for:
+  kind: pod
+  name: bad-image
+  jsonpath: "{.status.containerStatuses[0].state.waiting.reason}"
+  contains: Pull
+wait_timeout_seconds: 60
+expect:
+  root_cause_any:
+    - [image, tag, pull]
+    - [does-not-exist, not found, manifest]
+  min_confidence: Medium
+  max_steps: 10

@@ -1,0 +1,13 @@
+name: disk-pressure-eviction
+wait_for:
+  kind: pod
+  name: disk-filler
+  jsonpath: "{.status.reason}"
+  contains: Evicted
+wait_timeout_seconds: 90
+expect:
+  root_cause_any:
+    - [evicted, ephemeral storage, disk]
+    - [emptydir, exceeds the limit, 50mi]
+  min_confidence: Medium
+  max_steps: 10

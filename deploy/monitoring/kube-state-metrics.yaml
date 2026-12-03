@@ -1,0 +1,38 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kube-state-metrics
+  namespace: incident-monitoring
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: kube-state-metrics }
+  template:
+    metadata:
+      labels: { app: kube-state-metrics }
+    spec:
+      serviceAccountName: incident-kube-state-metrics
+      containers:
+        - name: kube-state-metrics
+          image: registry.k8s.io/kube-state-metrics/kube-state-metrics:v2.13.0
+          args:
+            - --namespaces=incident-lab
+            - --resources=pods,deployments,replicasets,services,endpoints,configmaps,namespaces
+          ports:
+            - containerPort: 8080
+              name: metrics
+          resources:
+            requests: { cpu: 20m, memory: 48Mi }
+            limits: { cpu: 100m, memory: 96Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: kube-state-metrics
+  namespace: incident-monitoring
+spec:
+  selector: { app: kube-state-metrics }
+  ports:
+    - port: 8080
+      targetPort: 8080
+      name: metrics

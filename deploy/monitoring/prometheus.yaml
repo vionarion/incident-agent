@@ -1,0 +1,86 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: incident-prometheus-config
+  namespace: incident-monitoring
+data:
+  prometheus.yml: |
+    global:
+      scrape_interval: 15s
+    scrape_configs:
+      - job_name: kube-state-metrics
+        static_configs:
+          - targets: ["kube-state-metrics.incident-monitoring.svc:8080"]
+
+      # Container-level CPU/memory/throttling for incident-lab pods, scraped
+      # straight from kubelet's cAdvisor endpoint on each node.
+      - job_name: kubernetes-cadvisor
+        scheme: https
+        tls_config:
+          insecure_skip_verify: true
+        bearer_token_file: /var/run/secrets/kubernetes.io/serviceaccount/token
+        kubernetes_sd_configs:
+          - role: node
+        relabel_configs:
+          - target_label: __address__
+            replacement: kubernetes.default.svc:443
+          - source_labels: [__meta_kubernetes_node_name]
+            regex: (.+)
+            target_label: __metrics_path__
+            replacement: /api/v1/nodes/${1}/proxy/metrics/cadvisor
+        metric_relabel_configs:
+          - source_labels: [namespace]
+            regex: incident-lab
+            action: keep
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: incident-prometheus
+  namespace: incident-monitoring
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: incident-prometheus }
+  template:
+    metadata:
+      labels: { app: incident-prometheus }
+    spec:
+      serviceAccountName: incident-prometheus
+      containers:
+        - name: prometheus
+          image: prom/prometheus:v3.0.1
+          args:
+            - --config.file=/etc/prometheus/prometheus.yml
+            - --storage.tsdb.path=/prometheus
+            - --storage.tsdb.retention.time=2h
+            - --storage.tsdb.retention.size=200MB
+            - --web.listen-address=0.0.0.0:9090
+          ports:
+            - containerPort: 9090
+              name: http
+          resources:
+            requests: { cpu: 50m, memory: 128Mi }
+            limits: { cpu: 200m, memory: 256Mi }
+          volumeMounts:
+            - name: config
+              mountPath: /etc/prometheus
+            - name: data
+              mountPath: /prometheus
+      volumes:
+        - name: config
+          configMap: { name: incident-prometheus-config }
+        - name: data
+          emptyDir: { sizeLimit: 256Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: prometheus
+  namespace: incident-monitoring
+spec:
+  selector: { app: incident-prometheus }
+  ports:
+    - port: 9090
+      targetPort: 9090
+      name: http

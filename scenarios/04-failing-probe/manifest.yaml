@@ -1,0 +1,23 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: bad-probe
+  namespace: incident-lab
+  labels: { app: bad-probe }
+spec:
+  restartPolicy: Always
+  containers:
+    - name: bad-probe
+      image: nginx:1.27-alpine
+      ports:
+        - containerPort: 80
+      livenessProbe:
+        httpGet:
+          path: /this-path-does-not-exist
+          port: 80
+        initialDelaySeconds: 2
+        periodSeconds: 5
+        failureThreshold: 1
+      resources:
+        requests: { cpu: 20m, memory: 32Mi }
+        limits: { cpu: 100m, memory: 64Mi }

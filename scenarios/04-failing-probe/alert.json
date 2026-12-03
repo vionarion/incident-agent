@@ -1,0 +1,13 @@
+{
+  "status": "firing",
+  "labels": {
+    "alertname": "KubePodCrashLooping",
+    "namespace": "incident-lab",
+    "pod": "bad-probe",
+    "severity": "warning"
+  },
+  "annotations": {
+    "summary": "Pod incident-lab/bad-probe is restarting repeatedly",
+    "description": "Pod bad-probe in namespace incident-lab keeps restarting even though the app looked fine on deploy."
+  }
+}

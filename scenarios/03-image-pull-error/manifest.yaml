@@ -1,0 +1,15 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: bad-image
+  namespace: incident-lab
+  labels: { app: bad-image }
+spec:
+  restartPolicy: Always
+  containers:
+    - name: bad-image
+      image: busybox:this-tag-does-not-exist-404
+      command: ["sleep", "3600"]
+      resources:
+        requests: { cpu: 20m, memory: 16Mi }
+        limits: { cpu: 50m, memory: 32Mi }

@@ -1,0 +1,13 @@
+name: service-no-endpoints
+wait_for:
+  kind: deployment
+  name: web-backend
+  jsonpath: "{.status.readyReplicas}"
+  min_count: 1
+wait_timeout_seconds: 60
+expect:
+  root_cause_any:
+    - [selector, label]
+    - [no endpoints, endpoints, mismatch]
+  min_confidence: Medium
+  max_steps: 12

@@ -1,0 +1,13 @@
+{
+  "status": "firing",
+  "labels": {
+    "alertname": "ServiceUnreachable",
+    "namespace": "incident-lab",
+    "service": "web-backend",
+    "severity": "critical"
+  },
+  "annotations": {
+    "summary": "Service incident-lab/web-backend is not reachable",
+    "description": "Requests to the web-backend service are timing out, even though the deployment shows as healthy."
+  }
+}

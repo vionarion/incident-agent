@@ -1,0 +1,13 @@
+{
+  "status": "firing",
+  "labels": {
+    "alertname": "KubePodNotReady",
+    "namespace": "incident-lab",
+    "pod": "missing-config",
+    "severity": "critical"
+  },
+  "annotations": {
+    "summary": "Pod incident-lab/missing-config never starts",
+    "description": "Pod missing-config in namespace incident-lab has not started after a config change."
+  }
+}

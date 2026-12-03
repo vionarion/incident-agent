@@ -1,0 +1,70 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: incident-monitoring
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: incident-prometheus
+  namespace: incident-monitoring
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: incident-prometheus-read
+rules:
+  - apiGroups: [""]
+    resources: ["nodes", "nodes/metrics", "nodes/proxy", "pods", "services", "endpoints"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["apps"]
+    resources: ["deployments", "replicasets"]
+    verbs: ["get", "list", "watch"]
+  - nonResourceURLs: ["/metrics", "/metrics/cadvisor"]
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: incident-prometheus-read
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: incident-prometheus-read
+subjects:
+  - kind: ServiceAccount
+    name: incident-prometheus
+    namespace: incident-monitoring
+---
+# kube-state-metrics needs its own read-only access to object state
+# (restart counts, phase, conditions) across the namespaces it watches.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: incident-kube-state-metrics
+  namespace: incident-monitoring
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: incident-kube-state-metrics-read
+rules:
+  - apiGroups: [""]
+    resources: ["pods", "nodes", "services", "endpoints", "configmaps", "namespaces", "events"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["apps"]
+    resources: ["deployments", "replicasets", "daemonsets", "statefulsets"]
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: incident-kube-state-metrics-read
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: incident-kube-state-metrics-read
+subjects:
+  - kind: ServiceAccount
+    name: incident-kube-state-metrics
+    namespace: incident-monitoring

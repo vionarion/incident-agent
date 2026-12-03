@@ -1,0 +1,33 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web-backend
+  namespace: incident-lab
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: web-backend-v2 }
+  template:
+    metadata:
+      # Note: labeled v2, but the Service below still selects the old
+      # "web-backend" label from before a rename — a classic selector drift.
+      labels: { app: web-backend-v2 }
+    spec:
+      containers:
+        - name: web-backend
+          image: nginx:1.27-alpine
+          ports: [{ containerPort: 80 }]
+          resources:
+            requests: { cpu: 20m, memory: 32Mi }
+            limits: { cpu: 100m, memory: 64Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: web-backend
+  namespace: incident-lab
+spec:
+  selector: { app: web-backend }
+  ports:
+    - port: 80
+      targetPort: 80

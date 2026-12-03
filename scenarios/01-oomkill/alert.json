@@ -1,0 +1,13 @@
+{
+  "status": "firing",
+  "labels": {
+    "alertname": "KubePodCrashLooping",
+    "namespace": "incident-lab",
+    "pod": "memory-hog",
+    "severity": "critical"
+  },
+  "annotations": {
+    "summary": "Pod incident-lab/memory-hog is restarting repeatedly",
+    "description": "Pod memory-hog in namespace incident-lab has restarted multiple times in the last few minutes."
+  }
+}

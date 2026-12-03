@@ -1,0 +1,13 @@
+{
+  "status": "firing",
+  "labels": {
+    "alertname": "KubePodNotReady",
+    "namespace": "incident-lab",
+    "pod": "bad-image",
+    "severity": "warning"
+  },
+  "annotations": {
+    "summary": "Pod incident-lab/bad-image is not ready",
+    "description": "Pod bad-image in namespace incident-lab has not become ready."
+  }
+}

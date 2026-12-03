@@ -1,0 +1,13 @@
+{
+  "status": "firing",
+  "labels": {
+    "alertname": "KubePodNotScheduled",
+    "namespace": "incident-lab",
+    "pod": "too-big",
+    "severity": "warning"
+  },
+  "annotations": {
+    "summary": "Pod incident-lab/too-big has been Pending for several minutes",
+    "description": "Pod too-big in namespace incident-lab never started running."
+  }
+}

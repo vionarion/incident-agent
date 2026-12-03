@@ -1,0 +1,13 @@
+name: pending-unschedulable
+wait_for:
+  kind: pod
+  name: too-big
+  jsonpath: "{.status.conditions[?(@.type=='PodScheduled')].reason}"
+  contains: Unschedulable
+wait_timeout_seconds: 60
+expect:
+  root_cause_any:
+    - [unschedulable, node selector, nodeselector]
+    - [disktype, affinity, no nodes]
+  min_confidence: Medium
+  max_steps: 10

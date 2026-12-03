@@ -1,0 +1,13 @@
+{
+  "status": "firing",
+  "labels": {
+    "alertname": "KubePodCrashLooping",
+    "namespace": "incident-lab",
+    "pod": "bad-config",
+    "severity": "critical"
+  },
+  "annotations": {
+    "summary": "Pod incident-lab/bad-config is crash-looping",
+    "description": "Pod bad-config in namespace incident-lab is in CrashLoopBackOff."
+  }
+}

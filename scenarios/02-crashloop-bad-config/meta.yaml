@@ -1,0 +1,13 @@
+name: crashloop-bad-config
+wait_for:
+  kind: pod
+  name: bad-config
+  jsonpath: "{.status.containerStatuses[0].restartCount}"
+  min_count: 2
+wait_timeout_seconds: 90
+expect:
+  root_cause_any:
+    - [flag, argument, option, config, command]
+    - [redis-server, not-a-real-flag]
+  min_confidence: Medium
+  max_steps: 12

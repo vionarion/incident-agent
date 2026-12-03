@@ -1,0 +1,13 @@
+name: oomkill
+wait_for:
+  kind: pod
+  name: memory-hog
+  jsonpath: "{.status.containerStatuses[0].lastState.terminated.reason}"
+  contains: OOMKilled
+wait_timeout_seconds: 90
+expect:
+  root_cause_any:
+    - [oom, out of memory, oomkilled]
+    - [memory limit, exceeds its memory, 32mi]
+  min_confidence: Medium
+  max_steps: 12

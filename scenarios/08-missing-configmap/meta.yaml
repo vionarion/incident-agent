@@ -1,0 +1,13 @@
+name: missing-configmap
+wait_for:
+  kind: pod
+  name: missing-config
+  jsonpath: "{.status.containerStatuses[0].state.waiting.reason}"
+  contains: CreateContainerConfigError
+wait_timeout_seconds: 60
+expect:
+  root_cause_any:
+    - [configmap, config map]
+    - [app-settings-that-does-not-exist, not found, does not exist]
+  min_confidence: Medium
+  max_steps: 10

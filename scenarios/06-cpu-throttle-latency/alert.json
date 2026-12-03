@@ -1,0 +1,13 @@
+{
+  "status": "firing",
+  "labels": {
+    "alertname": "HighLatency",
+    "namespace": "incident-lab",
+    "pod": "slow-api",
+    "severity": "warning"
+  },
+  "annotations": {
+    "summary": "slow-api in incident-lab is responding slowly",
+    "description": "Latency alerts have been firing for slow-api for the last several minutes; the pod itself is Running."
+  }
+}

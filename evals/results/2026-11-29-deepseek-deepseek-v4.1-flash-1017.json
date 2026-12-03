@@ -1,0 +1,727 @@
+[
+  {
+    "scenario": "oomkill",
+    "model": "deepseek/deepseek-v4.1-flash-1017",
+    "passed": true,
+    "report": "## Root cause\nThe `memory-hog` container is being OOM-killed because its command writes a 100 MB block into `/dev/shm` (tmpfs, which is charged to the container's memory cgroup) while the container has a hard memory limit of only 32Mi. Every start immediately exceeds the limit, so the kubelet kills it (exit 137) and it enters CrashLoopBackOff.\n\n## Evidence\n- k8s_describe (pod memory-hog): `State: Terminated / Reason: OOMKilled / Exit Code: 137`, and `Last State: Terminated / Reason: OOMKilled / Exit Code: 137` — repeated OOM kills, `Ready: False`.\n- k8s_describe (pod memory-hog): `Limits: memory: 32Mi` versus command `while true; do dd if=/dev/zero of=/dev/shm/block bs=1M count=100 2\u003e/dev/null; sleep 5; done` — a 100 MB write against a 32Mi cap.\n- k8s_get (pod memory-hog): `memory-hog 0/1 OOMKilled 1 (9s ago) 10s` — pod status itself reports OOMKilled.\n- k8s_events: `Warning BackOff pod/memory-hog Back-off restarting failed container memory-hog` (repeated at 4m14s, 1s) — confirms the restart loop the alert fired on.\n- prom_query `container_memory_working_set_bytes{...container=\"memory-hog\"}`: `11505664` (~11 MiB) sampled mid-cycle, i.e. the container is climbing toward the 32Mi limit within seconds of start; the previous instance's logs are already gone (`unable to retrieve container logs`), consistent with an abrupt SIGKILL rather than an application error.\n\n## Confidence\nHigh",
+    "confidence": "High",
+    "steps": 4,
+    "tool_calls": [
+      {
+        "tool": "k8s_describe",
+        "arguments": "{\"kind\": \"pod\", \"name\": \"memory-hog\"}",
+        "is_error": false,
+        "latency_ms": 170,
+        "output_tokens_approx": 773
+      },
+      {
+        "tool": "k8s_events",
+        "arguments": "{}",
+        "is_error": false,
+        "latency_ms": 227,
+        "output_tokens_approx": 2057
+      },
+      {
+        "tool": "k8s_logs",
+        "arguments": "{\"pod\":\"memory-hog\",\"previous\":true}",
+        "is_error": false,
+        "latency_ms": 170,
+        "output_tokens_approx": 28
+      },
+      {
+        "tool": "prom_query",
+        "arguments": "{\"query\":\"container_memory_working_set_bytes{namespace=\\\"incident-lab\\\",pod=\\\"memory-hog\\\"}\"}",
+        "is_error": false,
+        "latency_ms": 8,
+        "output_tokens_approx": 613
+      },
+      {
+        "tool": "prom_query",
+        "arguments": "{\"query\":\"kube_pod_container_status_restarts_total{namespace=\\\"incident-lab\\\",pod=\\\"memory-hog\\\"}\"}",
+        "is_error": false,
+        "latency_ms": 2,
+        "output_tokens_approx": 21
+      },
+      {
+        "tool": "prom_query",
+        "arguments": "{\"query\":\"kube_pod_container_resource_limits{namespace=\\\"incident-lab\\\",pod=\\\"memory-hog\\\",resource=\\\"memory\\\"}\"}",
+        "is_error": false,
+        "latency_ms": 4,
+        "output_tokens_approx": 21
+      },
+      {
+        "tool": "prom_query",
+        "arguments": "{\"query\":\"container_oom_events_total{namespace=\\\"incident-lab\\\",pod=\\\"memory-hog\\\"}\"}",
+        "is_error": false,
+        "latency_ms": 4,
+        "output_tokens_approx": 602
+      },
+      {
+        "tool": "k8s_get",
+        "arguments": "{\"kind\":\"pod\",\"name\":\"memory-hog\"}",
+        "is_error": false,
+        "latency_ms": 155,
+        "output_tokens_approx": 61
+      }
+    ],
+    "usage": {
+      "prompt_tokens": 16663,
+      "completion_tokens": 1178,
+      "cost_usd": 0.001064082
+    },
+    "duration_ns": 12776003043
+  },
+  {
+    "scenario": "crashloop-bad-config",
+    "model": "deepseek/deepseek-v4.1-flash-1017",
+    "passed": true,
+    "report": "## Root cause\nThe pod's container command passes an invalid Redis configuration directive: `redis-server --not-a-real-flag value`. Redis parses the extra argument as a config-file directive, fails with a fatal config error, and exits with code 1, so the kubelet restarts it forever in CrashLoopBackOff.\n\n## Evidence\n- k8s_describe (pod/bad-config): container command is `redis-server` / `--not-a-real-flag` / `value`, and the container state is `Terminated, Reason: Error, Exit Code: 1` with `Restart Count: 2` — the process dies immediately (Started and Finished both at 10:23:56).\n- k8s_logs (pod/bad-config): `*** FATAL CONFIG FILE ERROR (Redis 7.4.12) ***` / `Reading the configuration file, at line 2` / `\u003e\u003e\u003e 'not-a-real-flag \"value\"'` / `Bad directive or wrong number of arguments` — the exact bad argument from the spec is what Redis rejects.\n- k8s_events: repeated `Warning BackOff  pod/bad-config  Back-off restarting failed container bad-config` interleaved with `Normal Created`/`Started`, i.e. a tight crash-restart loop, not an image or scheduling problem (`Pulled ... image \"redis:7-alpine\" already present on machine`).\n- prom_query: `kube_pod_container_status_restarts_total{namespace=\"incident-lab\",pod=\"bad-config\"}` = `1` and climbing, confirming restarts are being recorded by kube-state-metrics.\n\n## Confidence\nHigh",
+    "confidence": "High",
+    "steps": 4,
+    "tool_calls": [
+      {
+        "tool": "k8s_get",
+        "arguments": "{\"kind\": \"pod\"}",
+        "is_error": false,
+        "latency_ms": 155,
+        "output_tokens_approx": 60
+      },
+      {
+        "tool": "k8s_describe",
+        "arguments": "{\"kind\": \"pod\", \"name\": \"bad-config\"}",
+        "is_error": false,
+        "latency_ms": 171,
+        "output_tokens_approx": 757
+      },
+      {
+        "tool": "k8s_logs",
+        "arguments": "{\"pod\": \"bad-config\", \"tail_lines\": 50}",
+        "is_error": false,
+        "latency_ms": 168,
+        "output_tokens_approx": 40
+      },
+      {
+        "tool": "k8s_logs",
+        "arguments": "{\"pod\": \"bad-config\", \"previous\": true, \"tail_lines\": 50}",
+        "is_error": false,
+        "latency_ms": 142,
+        "output_tokens_approx": 28
+      },
+      {
+        "tool": "k8s_events",
+        "arguments": "{}",
+        "is_error": false,
+        "latency_ms": 156,
+        "output_tokens_approx": 2235
+      },
+      {
+        "tool": "prom_query",
+        "arguments": "{\"query\": \"kube_pod_container_status_restarts_total{namespace=\\\"incident-lab\\\",pod=\\\"bad-config\\\"}\"}",
+        "is_error": false,
+        "latency_ms": 7,
+        "output_tokens_approx": 137
+      }
+    ],
+    "usage": {
+      "prompt_tokens": 10566,
+      "completion_tokens": 844,
+      "cost_usd": 0.0016071088
+    },
+    "duration_ns": 5245457110
+  },
+  {
+    "scenario": "image-pull-error",
+    "model": "deepseek/deepseek-v4.1-flash-1017",
+    "passed": true,
+    "report": "## Root cause\nThe pod `bad-image` references a non-existent image tag, `busybox:this-tag-does-not-exist-404`, so the kubelet can never pull the image. The container stays in `Waiting`/`ErrImagePull` → `ImagePullBackOff`, the pod never becomes Ready, and `KubePodNotReady` fires.\n\n## Evidence\n- k8s_describe (pod bad-image): `Image: busybox:this-tag-does-not-exist-404`, `State: Waiting`, `Reason: ErrImagePull`, `Ready: False`, `Restart Count: 0` — the container never started, so this is not a crash/probe/config issue.\n- k8s_describe / k8s_events: `Failed to pull image \"busybox:this-tag-does-not-exist-404\": rpc error: code = NotFound desc = ... docker.io/library/busybox:this-tag-does-not-exist-404: not found` followed by `Error: ImagePullBackOff` and `Back-off pulling image \"busybox:this-tag-does-not-exist-404\"` (repeating every few minutes).\n- k8s_get (pod): `bad-image   0/1   ErrImagePull   0   4s` — confirms the not-ready state reported by the alert.\n- k8s_logs (pod bad-image): `container \"bad-image\" in pod \"bad-image\" is waiting to start: image can't be pulled` — no application logs exist, consistent with a pre-start image failure.\n- prom_query `kube_pod_container_status_waiting_reason{...pod=\"bad-image\"}`: `reason=\"ContainerCreating\"` value `1` — kube-state-metrics shows the container stuck waiting, never running.\n\n## Confidence\nHigh",
+    "confidence": "High",
+    "steps": 4,
+    "tool_calls": [
+      {
+        "tool": "k8s_describe",
+        "arguments": "{\"kind\": \"pod\", \"name\": \"bad-image\"}",
+        "is_error": false,
+        "latency_ms": 176,
+        "output_tokens_approx": 692
+      },
+      {
+        "tool": "k8s_get",
+        "arguments": "{\"kind\": \"pod\"}",
+        "is_error": false,
+        "latency_ms": 174,
+        "output_tokens_approx": 61
+      },
+      {
+        "tool": "k8s_events",
+        "arguments": "{}",
+        "is_error": false,
+        "latency_ms": 204,
+        "output_tokens_approx": 2494
+      },
+      {
+        "tool": "k8s_get",
+        "arguments": "{\"kind\": \"deployment\"}",
+        "is_error": false,
+        "latency_ms": 155,
+        "output_tokens_approx": 0
+      },
+      {
+        "tool": "k8s_logs",
+        "arguments": "{\"pod\": \"bad-image\"}",
+        "is_error": true,
+        "latency_ms": 146,
+        "output_tokens_approx": 29
+      },
+      {
+        "tool": "prom_query",
+        "arguments": "{\"query\": \"kube_pod_container_status_waiting_reason{namespace=\\\"incident-lab\\\",pod=\\\"bad-image\\\"}\"}",
+        "is_error": false,
+        "latency_ms": 6,
+        "output_tokens_approx": 147
+      }
+    ],
+    "usage": {
+      "prompt_tokens": 12390,
+      "completion_tokens": 772,
+      "cost_usd": 0.00061284615
+    },
+    "duration_ns": 6535000305
+  },
+  {
+    "scenario": "failing-probe",
+    "model": "deepseek/deepseek-v4.1-flash-1017",
+    "passed": true,
+    "report": "## Root cause\nThe pod's liveness probe is misconfigured: it does an HTTP GET on `/this-path-does-not-exist`, which nginx answers with 404. With `failureThreshold=1` and `period=5s`, the kubelet kills and restarts the container every few seconds even though nginx itself is healthy.\n\n## Evidence\n- k8s_describe (pod bad-probe): `Liveness: http-get http://:80/this-path-does-not-exist delay=2s timeout=1s period=5s successThreshold=1 failureThreshold=1` and `Restart Count: 2`, `Last State: Terminated, Reason: Completed, Exit Code: 0` — the app exits cleanly, it is being killed, not crashing.\n- k8s_events: `Warning Unhealthy pod/bad-probe Liveness probe failed: HTTP probe failed with statuscode: 404` immediately followed by `Normal Killing pod/bad-probe Container bad-probe failed liveness probe, will be restarted`, repeating (x3 over 10s) and ending in `Warning BackOff ... Back-off restarting failed container bad-probe`.\n- k8s_logs (bad-probe): nginx started normally — `nginx/1.27.5 ... start worker processes` — then `open() \"/usr/share/nginx/html/this-path-does-not-exist\" failed (2: No such file or directory), client: 10.42.0.1 ... \"GET /this-path-does-not-exist HTTP/1.1\" 404 153 \"-\" \"kube-probe/1.37\"` and `signal 3 (SIGQUIT) received, shutting down` — the 404 comes from the probe path, and the shutdown is the kubelet's kill.\n- prom_query: `kube_pod_container_status_restarts_total{namespace=\"incident-lab\",pod=\"bad-probe\"}` = 0 for the current pod UID (924e30e0…), consistent with a freshly recreated pod that has not yet accumulated restarts in the metric, while the describe/events show the restart loop in progress.\n\n## Confidence\nHigh",
+    "confidence": "High",
+    "steps": 4,
+    "tool_calls": [
+      {
+        "tool": "k8s_describe",
+        "arguments": "{\"kind\": \"pod\", \"name\": \"bad-probe\"}",
+        "is_error": false,
+        "latency_ms": 170,
+        "output_tokens_approx": 821
+      },
+      {
+        "tool": "k8s_events",
+        "arguments": "{}",
+        "is_error": false,
+        "latency_ms": 201,
+        "output_tokens_approx": 2741
+      },
+      {
+        "tool": "k8s_logs",
+        "arguments": "{\"pod\": \"bad-probe\", \"tail_lines\": 30}",
+        "is_error": false,
+        "latency_ms": 175,
+        "output_tokens_approx": 507
+      },
+      {
+        "tool": "prom_query",
+        "arguments": "{\"query\": \"kube_pod_container_status_restarts_total{namespace=\\\"incident-lab\\\",pod=\\\"bad-probe\\\"}\"}",
+        "is_error": false,
+        "latency_ms": 7,
+        "output_tokens_approx": 136
+      },
+      {
+        "tool": "prom_query",
+        "arguments": "{\"query\": \"sum by (pod) (increase(kube_pod_container_status_restarts_total{namespace=\\\"incident-lab\\\"}[10m]))\"}",
+        "is_error": false,
+        "latency_ms": 4,
+        "output_tokens_approx": 133
+      }
+    ],
+    "usage": {
+      "prompt_tokens": 18038,
+      "completion_tokens": 1008,
+      "cost_usd": 0.00105102
+    },
+    "duration_ns": 7339686575
+  },
+  {
+    "scenario": "disk-pressure-eviction",
+    "model": "deepseek/deepseek-v4.1-flash-1017",
+    "passed": true,
+    "report": "## Root cause\nThe `disk-filler` pod's container runs `dd if=/dev/zero of=/data/big bs=1M count=100`, writing a 100 MiB file into the `scratch` EmptyDir volume that has a `SizeLimit: 50Mi`. The kubelet detected the volume limit breach and evicted the pod, leaving it in `Failed` phase (container killed with exit code 137), which is what fires `KubePodNotReady`.\n\n## Evidence\n- k8s_describe (pod/disk-filler): `Status: Failed`, `Reason: Evicted`, `Message: Usage of EmptyDir volume \"scratch\" exceeds the limit \"50Mi\".`\n- k8s_describe (pod/disk-filler): volume spec `scratch: Type: EmptyDir ... SizeLimit: 50Mi` vs command `dd if=/dev/zero of=/data/big bs=1M count=100` mounted at `/data from scratch (rw)` — the write target is 2× the allowed size.\n- k8s_describe (pod/disk-filler): container `State: Terminated, Reason: Error, Exit Code: 137`, `Ready: False`, `Restart Count: 0` (killed by kubelet, not restarted).\n- k8s_events: `Warning Evicted pod/disk-filler Usage of EmptyDir volume \"scratch\" exceeds the limit \"50Mi\".` followed by `Normal Killing pod/disk-filler Stopping container disk-filler` — repeated twice (two pod instances, ~4m and ~6s ago).\n- prom_query `kube_pod_container_status_terminated_reason{namespace=\"incident-lab\",pod=\"disk-filler\"}`: `reason=\"Error\"` value `1` — kube-state-metrics independently confirms the terminated/Error state.\n- k8s_logs: `unable to retrieve container logs for containerd://055f45...` — logs unavailable because the container was killed and the pod is Failed (consistent with eviction, not a crash loop).\n\n## Confidence\nHigh",
+    "confidence": "High",
+    "steps": 4,
+    "tool_calls": [
+      {
+        "tool": "k8s_describe",
+        "arguments": "{\"kind\": \"pod\", \"name\": \"disk-filler\"}",
+        "is_error": false,
+        "latency_ms": 352,
+        "output_tokens_approx": 772
+      },
+      {
+        "tool": "k8s_get",
+        "arguments": "{\"kind\": \"pod\"}",
+        "is_error": false,
+        "latency_ms": 193,
+        "output_tokens_approx": 59
+      },
+      {
+        "tool": "k8s_events",
+        "arguments": "{}",
+        "is_error": false,
+        "latency_ms": 185,
+        "output_tokens_approx": 2932
+      },
+      {
+        "tool": "k8s_logs",
+        "arguments": "{\"pod\": \"disk-filler\", \"tail_lines\": 50}",
+        "is_error": false,
+        "latency_ms": 185,
+        "output_tokens_approx": 28
+      },
+      {
+        "tool": "prom_query",
+        "arguments": "{\"query\": \"node_filesystem_avail_bytes\"}",
+        "is_error": false,
+        "latency_ms": 12,
+        "output_tokens_approx": 21
+      },
+      {
+        "tool": "prom_query",
+        "arguments": "{\"query\": \"kube_pod_container_status_terminated_reason{namespace=\\\"incident-lab\\\",pod=\\\"disk-filler\\\"}\"}",
+        "is_error": false,
+        "latency_ms": 4,
+        "output_tokens_approx": 145
+      },
+      {
+        "tool": "prom_query",
+        "arguments": "{\"query\": \"container_memory_working_set_bytes{namespace=\\\"incident-lab\\\",pod=\\\"disk-filler\\\"}\"}",
+        "is_error": false,
+        "latency_ms": 11,
+        "output_tokens_approx": 976
+      }
+    ],
+    "usage": {
+      "prompt_tokens": 17941,
+      "completion_tokens": 1054,
+      "cost_usd": 0.000647746
+    },
+    "duration_ns": 8484909854
+  },
+  {
+    "scenario": "cpu-throttle-latency",
+    "model": "deepseek/deepseek-v4.1-flash-1017",
+    "passed": true,
+    "report": "## Root cause\n`slow-api` is a busybox pod running an unthrottled infinite spin loop (`while true; do :; done`) under a CPU limit of only 20m (0.02 cores). It burns its entire quota every CFS period, so ~99% of scheduling periods are throttled and the container is starved of CPU — that is what makes it respond slowly while still reporting `Running`.\n\n## Evidence\n- k8s_describe pod/slow-api: `Command: sh -c while true; do :; done` with `Limits: cpu: 20m` / `Requests: cpu: 10m` — a tight busy loop capped at 2% of one core.\n- prom_query `rate(container_cpu_cfs_throttled_periods_total[5m]) / rate(container_cpu_cfs_periods_total[5m])`: `0.9942897930049966` for container `slow-api` (and `0.9973` at pod cgroup level) — essentially every period throttled.\n- prom_query `container_spec_cpu_quota / container_spec_cpu_period`: `0.02` — confirms the 20m limit is the binding constraint, not a node-wide shortage.\n- prom_query `rate(container_cpu_usage_seconds_total[5m])`: `0.0024` cores used — the container is being held down at its quota, not consuming node capacity.\n- k8s_describe pod/slow-api: `Restart Count: 0`, `Ready: True`, all conditions True — pod is healthy from Kubernetes' perspective, matching the alert's \"the pod itself is Running\".\n- k8s_logs pod/slow-api: empty output — consistent with a pure spin loop that emits nothing, so latency is not caused by an application error path.\n\n## Confidence\nHigh",
+    "confidence": "High",
+    "steps": 5,
+    "tool_calls": [
+      {
+        "tool": "k8s_get",
+        "arguments": "{\"kind\": \"pod\"}",
+        "is_error": false,
+        "latency_ms": 147,
+        "output_tokens_approx": 58
+      },
+      {
+        "tool": "k8s_describe",
+        "arguments": "{\"kind\": \"pod\", \"name\": \"slow-api\"}",
+        "is_error": false,
+        "latency_ms": 161,
+        "output_tokens_approx": 607
+      },
+      {
+        "tool": "prom_query",
+        "arguments": "{\"query\":\"rate(container_cpu_cfs_throttled_periods_total{namespace=\\\"incident-lab\\\",pod=\\\"slow-api\\\"}[5m]) / rate(container_cpu_cfs_periods_total{namespace=\\\"incident-lab\\\",pod=\\\"slow-api\\\"}[5m])\"}",
+        "is_error": false,
+        "latency_ms": 8,
+        "output_tokens_approx": 571
+      },
+      {
+        "tool": "prom_query",
+        "arguments": "{\"query\":\"rate(container_cpu_usage_seconds_total{namespace=\\\"incident-lab\\\",pod=\\\"slow-api\\\",container=\\\"slow-api\\\"}[5m])\"}",
+        "is_error": false,
+        "latency_ms": 4,
+        "output_tokens_approx": 374
+      },
+      {
+        "tool": "k8s_events",
+        "arguments": "{}",
+        "is_error": false,
+        "latency_ms": 168,
+        "output_tokens_approx": 3060
+      },
+      {
+        "tool": "k8s_get",
+        "arguments": "{\"kind\":\"deployment\",\"name\":\"slow-api\"}",
+        "is_error": true,
+        "latency_ms": 226,
+        "output_tokens_approx": 17
+      },
+      {
+        "tool": "prom_query",
+        "arguments": "{\"query\":\"1 - avg(rate(node_cpu_seconds_total{mode=\\\"idle\\\"}[5m]))\"}",
+        "is_error": false,
+        "latency_ms": 6,
+        "output_tokens_approx": 21
+      },
+      {
+        "tool": "prom_query",
+        "arguments": "{\"query\":\"container_spec_cpu_quota{namespace=\\\"incident-lab\\\",pod=\\\"slow-api\\\",container=\\\"slow-api\\\"} / container_spec_cpu_period{namespace=\\\"incident-lab\\\",pod=\\\"slow-api\\\",container=\\\"slow-api\\\"}\"}",
+        "is_error": false,
+        "latency_ms": 4,
+        "output_tokens_approx": 189
+      },
+      {
+        "tool": "prom_query",
+        "arguments": "{\"query\":\"node_cpu_seconds_total\"}",
+        "is_error": false,
+        "latency_ms": 4,
+        "output_tokens_approx": 21
+      },
+      {
+        "tool": "k8s_logs",
+        "arguments": "{\"pod\":\"slow-api\",\"tail_lines\":50}",
+        "is_error": false,
+        "latency_ms": 165,
+        "output_tokens_approx": 0
+      }
+    ],
+    "usage": {
+      "prompt_tokens": 23584,
+      "completion_tokens": 1543,
+      "cost_usd": 0.0017799096
+    },
+    "duration_ns": 13155968811
+  },
+  {
+    "scenario": "pending-unschedulable",
+    "model": "deepseek/deepseek-v4.1-flash-1017",
+    "passed": true,
+    "report": "## Root cause\nPod `too-big` is Pending because it carries the nodeSelector `disktype=nvme-tier-that-does-not-exist`, which no node in the cluster satisfies. The scheduler therefore cannot bind it to any node (`0/1 nodes are available: 1 node(s) didn't match Pod's node affinity/selector`), and preemption cannot help.\n\n## Evidence\n- k8s_describe (pod too-big): `Node-Selectors: disktype=nvme-tier-that-does-not-exist`, `Status: Pending`, `Conditions: PodScheduled False`, event `Warning FailedScheduling ... 0/1 nodes are available: 1 node(s) didn't match Pod's node affinity/selector. preemption: 0/1 nodes are available: 1 Preemption is not helpful for scheduling.`\n- k8s_events: repeated `FailedScheduling` warnings for `pod/too-big` with the identical message, while every other pod in the namespace shows `Normal Scheduled ... to vps3831566.trouble-free.net` — confirming the node itself is healthy and the mismatch is specific to this pod's selector.\n- prom_query `kube_pod_status_unschedulable{namespace=\"incident-lab\"}`: `pod=\"too-big\"` → `1` (pod is flagged unschedulable).\n- prom_query `kube_pod_status_scheduled`: `condition=\"false\"` → `1` (and `condition=\"true\"` → `0`), i.e. scheduling condition never became true.\n- prom_query `kube_pod_status_phase`: `phase=\"Pending\"` → `1`, with `phase=\"Running\"` → `0`.\n- Corroborating: the pod's requests (50m CPU / 32Mi memory) are trivially small, so this is not a resource-capacity issue — it is purely selector mismatch.\n\n## Confidence\nHigh — the scheduler's own event message names the exact cause (node affinity/selector mismatch) and kube-state-metrics independently reproduces the symptom via `kube_pod_status_unschedulable=1`, `kube_pod_status_scheduled{condition=\"false\"}=1`, and `kube_pod_status_phase{phase=\"Pending\"}=1`.\n\n**Fix:** correct the nodeSelector to a real node label (e.g. the actual disktype value on `vps3831566.trouble-free.net`) or remove the selector; the pod should then schedule immediately.",
+    "confidence": "High",
+    "steps": 7,
+    "tool_calls": [
+      {
+        "tool": "k8s_describe",
+        "arguments": "{\"kind\": \"pod\", \"name\": \"too-big\"}",
+        "is_error": false,
+        "latency_ms": 163,
+        "output_tokens_approx": 397
+      },
+      {
+        "tool": "k8s_events",
+        "arguments": "{}",
+        "is_error": false,
+        "latency_ms": 186,
+        "output_tokens_approx": 3146
+      },
+      {
+        "tool": "prom_query",
+        "arguments": "{\"query\": \"kube_node_labels{namespace=\\\"incident-lab\\\"} or kube_node_labels\"}",
+        "is_error": false,
+        "latency_ms": 11,
+        "output_tokens_approx": 21
+      },
+      {
+        "tool": "prom_query",
+        "arguments": "{\"query\": \"kube_pod_status_phase{namespace=\\\"incident-lab\\\",pod=\\\"too-big\\\"}\"}",
+        "is_error": false,
+        "latency_ms": 2,
+        "output_tokens_approx": 21
+      },
+      {
+        "tool": "prom_query",
+        "arguments": "{\"query\": \"node_labels\"}",
+        "is_error": false,
+        "latency_ms": 2,
+        "output_tokens_approx": 21
+      },
+      {
+        "tool": "prom_query",
+        "arguments": "{\"query\": \"machine_node_info or kube_node_status_capacity\"}",
+        "is_error": false,
+        "latency_ms": 8,
+        "output_tokens_approx": 21
+      },
+      {
+        "tool": "k8s_describe",
+        "arguments": "{\"kind\": \"node\", \"name\": \"vps3831566.trouble-free.net\"}",
+        "is_error": true,
+        "latency_ms": 1,
+        "output_tokens_approx": 27
+      },
+      {
+        "tool": "prom_query",
+        "arguments": "{\"query\": \"kube_node_info\"}",
+        "is_error": false,
+        "latency_ms": 4,
+        "output_tokens_approx": 21
+      },
+      {
+        "tool": "prom_query",
+        "arguments": "{\"query\": \"node_uname_info\"}",
+        "is_error": false,
+        "latency_ms": 4,
+        "output_tokens_approx": 21
+      },
+      {
+        "tool": "prom_query",
+        "arguments": "{\"query\": \"count by (__name__) ({__name__=~\\\"kube_.+\\\"})\"}",
+        "is_error": false,
+        "latency_ms": 8,
+        "output_tokens_approx": 810
+      },
+      {
+        "tool": "prom_query",
+        "arguments": "{\"query\": \"kube_pod_status_unschedulable\"}",
+        "is_error": false,
+        "latency_ms": 6,
+        "output_tokens_approx": 124
+      },
+      {
+        "tool": "prom_query",
+        "arguments": "{\"query\": \"kube_pod_status_scheduled\"}",
+        "is_error": false,
+        "latency_ms": 6,
+        "output_tokens_approx": 349
+      },
+      {
+        "tool": "prom_query",
+        "arguments": "{\"query\": \"kube_pod_status_phase\"}",
+        "is_error": false,
+        "latency_ms": 4,
+        "output_tokens_approx": 559
+      }
+    ],
+    "usage": {
+      "prompt_tokens": 33939,
+      "completion_tokens": 1613,
+      "cost_usd": 0.001663540446
+    },
+    "duration_ns": 13806878247
+  },
+  {
+    "scenario": "missing-configmap",
+    "model": "deepseek/deepseek-v4.1-flash-1017",
+    "passed": true,
+    "report": "## Root cause\nThe pod's container references a non-existent ConfigMap: `envFrom` points at `app-settings-that-does-not-exist` (Optional: false), so the kubelet cannot build the container config and the pod is stuck in `CreateContainerConfigError` and never starts.\n\n## Evidence\n- k8s_describe (pod missing-config): `State: Waiting / Reason: CreateContainerConfigError`, `Environment Variables from: app-settings-that-does-not-exist  ConfigMap  Optional: false`, and event `Warning Failed ... spec.containers{missing-config}: Error: configmap \"app-settings-that-does-not-exist\" not found`\n- k8s_events: repeated `Warning Failed pod/missing-config Error: configmap \"app-settings-that-does-not-exist\" not found` (4m11s and 3s ago), while image pull succeeded (`Normal Pulled ... \"busybox:1.36\" already present on machine`)\n- k8s_get configmap: namespace contains only `kube-root-ca.crt`; explicit lookup of `app-settings-that-does-not-exist` returns `Error from server (NotFound): configmaps \"app-settings-that-does-not-exist\" not found`\n- prom_query `container_memory_working_set_bytes{namespace=\"incident-lab\",pod=\"missing-config\"}`: only the `rancher/mirrored-pause:3.10.2` sandbox container exists (229376 bytes) — no application container was ever created, confirming the failure is pre-start config resolution, not a crash loop\n- k8s_logs: `container \"missing-config\" in pod \"missing-config\" is waiting to start: CreateContainerConfigError` (no container logs exist, consistent with the container never being created)\n\n## Confidence\nHigh",
+    "confidence": "High",
+    "steps": 7,
+    "tool_calls": [
+      {
+        "tool": "k8s_describe",
+        "arguments": "{\"kind\":\"pod\",\"name\":\"missing-config\"}",
+        "is_error": false,
+        "latency_ms": 161,
+        "output_tokens_approx": 598
+      },
+      {
+        "tool": "k8s_get",
+        "arguments": "{\"kind\":\"pod\"}",
+        "is_error": false,
+        "latency_ms": 147,
+        "output_tokens_approx": 71
+      },
+      {
+        "tool": "k8s_get",
+        "arguments": "{\"kind\":\"configmap\"}",
+        "is_error": false,
+        "latency_ms": 146,
+        "output_tokens_approx": 15
+      },
+      {
+        "tool": "k8s_events",
+        "arguments": "{}",
+        "is_error": false,
+        "latency_ms": 185,
+        "output_tokens_approx": 3262
+      },
+      {
+        "tool": "k8s_get",
+        "arguments": "{\"kind\":\"deployment\"}",
+        "is_error": false,
+        "latency_ms": 160,
+        "output_tokens_approx": 0
+      },
+      {
+        "tool": "prom_query",
+        "arguments": "{\"query\":\"kube_pod_container_status_waiting_reason{namespace=\\\"incident-lab\\\",pod=\\\"missing-config\\\"}\"}",
+        "is_error": false,
+        "latency_ms": 9,
+        "output_tokens_approx": 21
+      },
+      {
+        "tool": "prom_query",
+        "arguments": "{\"query\":\"kube_pod_status_phase{namespace=\\\"incident-lab\\\",pod=\\\"missing-config\\\"}\"}",
+        "is_error": false,
+        "latency_ms": 4,
+        "output_tokens_approx": 21
+      },
+      {
+        "tool": "prom_query",
+        "arguments": "{\"query\":\"kube_pod_container_status_ready{namespace=\\\"incident-lab\\\",pod=\\\"missing-config\\\"}\"}",
+        "is_error": false,
+        "latency_ms": 9,
+        "output_tokens_approx": 21
+      },
+      {
+        "tool": "prom_query",
+        "arguments": "{\"query\":\"count(container_memory_working_set_bytes{namespace=\\\"incident-lab\\\"})\"}",
+        "is_error": false,
+        "latency_ms": 16,
+        "output_tokens_approx": 50
+      },
+      {
+        "tool": "k8s_get",
+        "arguments": "{\"kind\":\"configmap\",\"name\":\"app-settings-that-does-not-exist\"}",
+        "is_error": true,
+        "latency_ms": 205,
+        "output_tokens_approx": 21
+      },
+      {
+        "tool": "prom_query",
+        "arguments": "{\"query\":\"container_memory_working_set_bytes{namespace=\\\"incident-lab\\\",pod=\\\"missing-config\\\"}\"}",
+        "is_error": false,
+        "latency_ms": 4,
+        "output_tokens_approx": 433
+      },
+      {
+        "tool": "k8s_logs",
+        "arguments": "{\"pod\":\"missing-config\"}",
+        "is_error": true,
+        "latency_ms": 164,
+        "output_tokens_approx": 32
+      }
+    ],
+    "usage": {
+      "prompt_tokens": 30613,
+      "completion_tokens": 1458,
+      "cost_usd": 0.003128204
+    },
+    "duration_ns": 8445384052
+  },
+  {
+    "scenario": "service-no-endpoints",
+    "model": "deepseek/deepseek-v4.1-flash-1017",
+    "passed": true,
+    "report": "## Root cause\nThe `web-backend` Service selector is `app=web-backend`, but the pods created by the Deployment carry the label `app=web-backend-v2`. No pod matches the Service selector, so the Endpoints object is empty and traffic to the ClusterIP is black-holed (connection timeouts) even though the pod itself is Running and Ready.\n\n## Evidence\n- `k8s_get service web-backend`: `SELECTOR app=web-backend` — the Service selects the old label value.\n- `k8s_get endpoints web-backend`: `ENDPOINTS \u003cnone\u003e` — the Service has zero backing addresses, which is exactly why requests time out rather than get refused.\n- `k8s_describe pod web-backend-86cdcd6767-lpzxv`: `Labels: app=web-backend-v2`, `Ready: True`, `Restart Count: 0` — the pod is healthy but does not match the Service selector.\n- `k8s_describe deployment web-backend`: `Selector: app=web-backend-v2` and `Pod Template: Labels: app=web-backend-v2` — the Deployment was relabeled to `-v2` while the Service was left on `app=web-backend`.\n- `k8s_describe service web-backend`: `Endpoints:` (blank) with `Selector: app=web-backend`, confirming the selector/endpoint mismatch at the Service object level.\n- `prom_query kube_endpoint_info{namespace=\"incident-lab\"}` returns `endpoint=\"web-backend\"` = 1, but `kube_endpoint_address_available{namespace=\"incident-lab\"}` returns **no series** and `kube_endpoint_address_not_ready` = 0 — kube-state-metrics independently confirms the Endpoints object exists with zero addresses.\n- `k8s_logs pod web-backend-86cdcd6767-lpzxv`: `nginx/1.27.5 ... start worker processes` — the container is serving normally, ruling out an app-level failure.\n- `prom_query kube_pod_status_ready{namespace=\"incident-lab\"}`: `condition=\"true\"` = 1 for the web-backend pod — the \"deployment shows as healthy\" part of the alert is accurate; only service discovery is broken.\n\n## Confidence\nHigh",
+    "confidence": "High",
+    "steps": 7,
+    "tool_calls": [
+      {
+        "tool": "k8s_get",
+        "arguments": "{\"kind\": \"service\", \"name\": \"web-backend\"}",
+        "is_error": false,
+        "latency_ms": 148,
+        "output_tokens_approx": 41
+      },
+      {
+        "tool": "k8s_get",
+        "arguments": "{\"kind\": \"endpoints\", \"name\": \"web-backend\"}",
+        "is_error": false,
+        "latency_ms": 139,
+        "output_tokens_approx": 14
+      },
+      {
+        "tool": "k8s_get",
+        "arguments": "{\"kind\": \"pod\"}",
+        "is_error": false,
+        "latency_ms": 145,
+        "output_tokens_approx": 68
+      },
+      {
+        "tool": "k8s_get",
+        "arguments": "{\"kind\": \"deployment\"}",
+        "is_error": false,
+        "latency_ms": 148,
+        "output_tokens_approx": 50
+      },
+      {
+        "tool": "k8s_describe",
+        "arguments": "{\"kind\": \"service\", \"name\": \"web-backend\"}",
+        "is_error": false,
+        "latency_ms": 164,
+        "output_tokens_approx": 142
+      },
+      {
+        "tool": "k8s_describe",
+        "arguments": "{\"kind\": \"pod\", \"name\": \"web-backend-86cdcd6767-lpzxv\"}",
+        "is_error": false,
+        "latency_ms": 174,
+        "output_tokens_approx": 637
+      },
+      {
+        "tool": "k8s_describe",
+        "arguments": "{\"kind\": \"deployment\", \"name\": \"web-backend\"}",
+        "is_error": false,
+        "latency_ms": 169,
+        "output_tokens_approx": 346
+      },
+      {
+        "tool": "k8s_events",
+        "arguments": "{}",
+        "is_error": false,
+        "latency_ms": 179,
+        "output_tokens_approx": 3460
+      },
+      {
+        "tool": "prom_query",
+        "arguments": "{\"query\": \"kube_endpoint_address_available{namespace=\\\"incident-lab\\\"}\"}",
+        "is_error": false,
+        "latency_ms": 9,
+        "output_tokens_approx": 21
+      },
+      {
+        "tool": "k8s_logs",
+        "arguments": "{\"pod\": \"web-backend-86cdcd6767-lpzxv\", \"tail_lines\": 20}",
+        "is_error": false,
+        "latency_ms": 213,
+        "output_tokens_approx": 326
+      },
+      {
+        "tool": "prom_query",
+        "arguments": "{\"query\": \"kube_endpoint_address_available\"}",
+        "is_error": false,
+        "latency_ms": 5,
+        "output_tokens_approx": 21
+      },
+      {
+        "tool": "prom_query",
+        "arguments": "{\"query\": \"kube_service_info{namespace=\\\"incident-lab\\\"}\"}",
+        "is_error": false,
+        "latency_ms": 3,
+        "output_tokens_approx": 21
+      },
+      {
+        "tool": "prom_query",
+        "arguments": "{\"query\": \"container_memory_working_set_bytes{namespace=\\\"incident-lab\\\",pod=\\\"web-backend-86cdcd6767-lpzxv\\\"}\"}",
+        "is_error": false,
+        "latency_ms": 4,
+        "output_tokens_approx": 512
+      },
+      {
+        "tool": "prom_query",
+        "arguments": "{\"query\": \"kube_pod_status_ready{namespace=\\\"incident-lab\\\"}\"}",
+        "is_error": false,
+        "latency_ms": 3,
+        "output_tokens_approx": 361
+      },
+      {
+        "tool": "prom_query",
+        "arguments": "{\"query\": \"kube_endpoint_info{namespace=\\\"incident-lab\\\"}\"}",
+        "is_error": false,
+        "latency_ms": 5,
+        "output_tokens_approx": 109
+      },
+      {
+        "tool": "prom_query",
+        "arguments": "{\"query\": \"kube_endpoint_address_not_ready{namespace=\\\"incident-lab\\\"} or kube_endpoint_address_available{namespace=\\\"incident-lab\\\"}\"}",
+        "is_error": false,
+        "latency_ms": 8,
+        "output_tokens_approx": 113
+      }
+    ],
+    "usage": {
+      "prompt_tokens": 40320,
+      "completion_tokens": 2003,
+      "cost_usd": 0.00126018
+    },
+    "duration_ns": 14538369943
+  }
+]

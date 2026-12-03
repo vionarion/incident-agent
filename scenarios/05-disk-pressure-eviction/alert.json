@@ -1,0 +1,13 @@
+{
+  "status": "firing",
+  "labels": {
+    "alertname": "KubePodNotReady",
+    "namespace": "incident-lab",
+    "pod": "disk-filler",
+    "severity": "critical"
+  },
+  "annotations": {
+    "summary": "Pod incident-lab/disk-filler failed",
+    "description": "Pod disk-filler in namespace incident-lab is in Failed phase."
+  }
+}

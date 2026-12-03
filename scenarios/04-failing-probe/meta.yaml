@@ -1,0 +1,13 @@
+name: failing-probe
+wait_for:
+  kind: pod
+  name: bad-probe
+  jsonpath: "{.status.containerStatuses[0].restartCount}"
+  min_count: 2
+wait_timeout_seconds: 90
+expect:
+  root_cause_any:
+    - [liveness, probe]
+    - [404, this-path-does-not-exist, path]
+  min_confidence: Medium
+  max_steps: 12

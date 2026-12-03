@@ -1,0 +1,16 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: slow-api
+  namespace: incident-lab
+  labels: { app: slow-api }
+spec:
+  restartPolicy: Always
+  containers:
+    - name: slow-api
+      image: busybox:1.36
+      # Busy loop that always wants more CPU than the limit allows.
+      command: ["sh", "-c", "while true; do :; done"]
+      resources:
+        requests: { cpu: 10m, memory: 16Mi }
+        limits: { cpu: 20m, memory: 32Mi }
