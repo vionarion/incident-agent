@@ -88,8 +88,8 @@ supports the cause but you could not cross-check it, High if at least two indepe
 // call. A run may use several at once; tool names must be unique across
 // all of them.
 type Session struct {
-	Name    string
-	Client  *mcp.ClientSession
+	Name   string
+	Client *mcp.ClientSession
 }
 
 // Run executes one incident-response loop against alert, using every tool

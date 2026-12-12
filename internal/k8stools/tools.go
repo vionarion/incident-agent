@@ -15,8 +15,8 @@ import (
 
 // Handlers holds the dependencies shared by all k8s tool implementations.
 type Handlers struct {
-	run Runner
-	cfg *Config
+	run  Runner
+	cfg  *Config
 	http *http.Client
 }
 

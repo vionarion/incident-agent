@@ -24,11 +24,11 @@ import (
 // the alert an agent would receive for it, and what a correct diagnosis
 // must say.
 type Scenario struct {
-	Name     string   `yaml:"name"`
-	Dir      string   `yaml:"-"`
-	WaitFor  WaitFor  `yaml:"wait_for"`
-	WaitSecs int      `yaml:"wait_timeout_seconds"`
-	Expect   Expect   `yaml:"expect"`
+	Name     string  `yaml:"name"`
+	Dir      string  `yaml:"-"`
+	WaitFor  WaitFor `yaml:"wait_for"`
+	WaitSecs int     `yaml:"wait_timeout_seconds"`
+	Expect   Expect  `yaml:"expect"`
 }
 
 // WaitFor polls `kubectl get <kind> <name> -n ns -o jsonpath=<path>` until
@@ -50,9 +50,9 @@ type WaitFor struct {
 type Expect struct {
 	// RootCauseAny: every group must match; a group matches if the report
 	// contains any of its (case-insensitive) strings.
-	RootCauseAny [][]string `yaml:"root_cause_any"`
-	MinConfidence string    `yaml:"min_confidence"` // Low < Medium < High
-	MaxSteps      int       `yaml:"max_steps"`
+	RootCauseAny  [][]string `yaml:"root_cause_any"`
+	MinConfidence string     `yaml:"min_confidence"` // Low < Medium < High
+	MaxSteps      int        `yaml:"max_steps"`
 }
 
 var confidenceRank = map[string]int{"": 0, "Low": 1, "Medium": 2, "High": 3}
