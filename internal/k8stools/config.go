@@ -1,5 +1,7 @@
 package k8stools
 
+import "regexp"
+
 // Config is the allowlist every tool checks before touching the cluster.
 type Config struct {
 	// Namespace is the only namespace any tool may read. There is no
@@ -25,3 +27,9 @@ func (c *Config) kindAllowed(kind string) bool {
 // DefaultKinds is the read-only, namespaced resource set an on-call agent
 // needs to diagnose a pod/deployment/service incident.
 var DefaultKinds = []string{"pod", "deployment", "replicaset", "service", "endpoints", "pvc", "event", "configmap"}
+
+// Model-supplied names become kubectl arguments, so anything that could parse
+// as a flag (-A, --all-namespaces) would escape the namespace restriction.
+var resourceName = regexp.MustCompile(`^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?$`)
+
+func validName(s string) bool { return resourceName.MatchString(s) }

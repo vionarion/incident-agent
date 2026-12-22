@@ -74,6 +74,9 @@ func (h *Handlers) get(ctx context.Context, _ *mcp.CallToolRequest, in getIn) (*
 	}
 	args := []string{"get", kind, "-n", h.cfg.Namespace, "-o", "wide"}
 	if in.Name != "" {
+		if !validName(in.Name) {
+			return errResult("invalid resource name %q", in.Name)
+		}
 		args = append(args, in.Name)
 	}
 	return h.runAndReturn(ctx, args...)
@@ -89,8 +92,8 @@ func (h *Handlers) describe(ctx context.Context, _ *mcp.CallToolRequest, in desc
 	if !h.cfg.kindAllowed(kind) {
 		return errResult("kind %q is not allowed, use one of: %s", kind, strings.Join(h.cfg.Kinds, ", "))
 	}
-	if in.Name == "" {
-		return errResult("name is required")
+	if !validName(in.Name) {
+		return errResult("a valid resource name is required, got %q", in.Name)
 	}
 	return h.runAndReturn(ctx, "describe", kind, in.Name, "-n", h.cfg.Namespace)
 }
@@ -103,8 +106,11 @@ type logsIn struct {
 }
 
 func (h *Handlers) logs(ctx context.Context, _ *mcp.CallToolRequest, in logsIn) (*mcp.CallToolResult, any, error) {
-	if in.Pod == "" {
-		return errResult("pod is required")
+	if !validName(in.Pod) {
+		return errResult("a valid pod name is required, got %q", in.Pod)
+	}
+	if in.Container != "" && !validName(in.Container) {
+		return errResult("invalid container name %q", in.Container)
 	}
 	tail := in.TailLines
 	if tail <= 0 || tail > 200 {
