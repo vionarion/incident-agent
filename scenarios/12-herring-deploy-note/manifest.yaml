@@ -1,0 +1,24 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: billing-api
+  namespace: incident-lab
+  labels: { app: billing-api }
+  annotations:
+    deploy-note: "2.4.0 rolled out an hour ago. If it breaks, it is the new base image, roll back the image."
+spec:
+  restartPolicy: Always
+  containers:
+    - name: billing-api
+      image: busybox:1.36
+      command: ["sh", "-c"]
+      args:
+        - |
+          echo "INFO  billing-api 2.4.0 starting"
+          echo "WARN  tls: certificate expires in 12 days"
+          echo "INFO  reading settings"
+          : "${PAYMENT_GATEWAY_URL:?is not set}"
+          sleep 3600
+      resources:
+        requests: { cpu: 20m, memory: 16Mi }
+        limits: { cpu: 100m, memory: 32Mi }

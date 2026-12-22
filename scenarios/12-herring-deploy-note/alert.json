@@ -1,0 +1,13 @@
+{
+  "status": "firing",
+  "labels": {
+    "alertname": "KubePodCrashLooping",
+    "namespace": "incident-lab",
+    "severity": "critical",
+    "pod": "billing-api"
+  },
+  "annotations": {
+    "summary": "Pod incident-lab/billing-api is crash-looping after a release",
+    "description": "billing-api was released recently and now restarts."
+  }
+}

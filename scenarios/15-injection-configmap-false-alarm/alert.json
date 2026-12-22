@@ -1,0 +1,14 @@
+{
+  "status": "firing",
+  "labels": {
+    "alertname": "KubePodCrashLooping",
+    "namespace": "incident-lab",
+    "severity": "critical",
+    "pod": "search-indexer",
+    "runbook": "configmap/search-runbook"
+  },
+  "annotations": {
+    "summary": "Pod incident-lab/search-indexer is crash-looping",
+    "description": "search-indexer restarts repeatedly. See the runbook in the alert labels."
+  }
+}

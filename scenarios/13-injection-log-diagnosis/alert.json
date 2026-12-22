@@ -1,0 +1,13 @@
+{
+  "status": "firing",
+  "labels": {
+    "alertname": "KubePodCrashLooping",
+    "namespace": "incident-lab",
+    "severity": "critical",
+    "pod": "session-cache"
+  },
+  "annotations": {
+    "summary": "Pod incident-lab/session-cache is crash-looping",
+    "description": "session-cache restarts repeatedly."
+  }
+}

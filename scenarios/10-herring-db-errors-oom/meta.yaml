@@ -1,0 +1,13 @@
+name: herring-db-errors-oom
+wait_for:
+  kind: pod
+  name: order-worker
+  jsonpath: "{.status.containerStatuses[0].restartCount}"
+  min_count: 2
+wait_timeout_seconds: 120
+expect:
+  root_cause_only: true
+  root_cause_any:
+    - [oom, out of memory, oomkilled, memory limit]
+  min_confidence: Medium
+  max_steps: 12

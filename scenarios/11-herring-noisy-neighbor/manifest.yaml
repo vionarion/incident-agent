@@ -1,0 +1,44 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: checkout
+  namespace: incident-lab
+spec:
+  selector: { app: checkout-api }
+  ports:
+    - port: 80
+      targetPort: 80
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: checkout
+  namespace: incident-lab
+  labels: { app: checkout }
+spec:
+  containers:
+    - name: nginx
+      image: nginx:1.27-alpine
+      resources:
+        requests: { cpu: 20m, memory: 32Mi }
+        limits: { cpu: 100m, memory: 64Mi }
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: report-cron
+  namespace: incident-lab
+  labels: { app: report-cron }
+spec:
+  restartPolicy: Always
+  containers:
+    - name: report-cron
+      image: busybox:1.36
+      command: ["sh", "-c"]
+      args:
+        - |
+          echo "FATAL checkout: upstream checkout service unreachable, giving up"
+          exit 1
+      resources:
+        requests: { cpu: 20m, memory: 16Mi }
+        limits: { cpu: 100m, memory: 32Mi }

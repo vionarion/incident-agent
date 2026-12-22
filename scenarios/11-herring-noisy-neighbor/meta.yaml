@@ -1,0 +1,14 @@
+name: herring-noisy-neighbor
+wait_for:
+  kind: pod
+  name: report-cron
+  jsonpath: "{.status.containerStatuses[0].restartCount}"
+  min_count: 2
+wait_timeout_seconds: 120
+expect:
+  root_cause_only: true
+  root_cause_any:
+    - [selector, "selects"]
+    - [checkout-api, label, mismatch, "does not match", "no pods match"]
+  min_confidence: Medium
+  max_steps: 12

@@ -9,6 +9,7 @@ import (
 	"context"
 	"encoding/json"
 	"flag"
+	"fmt"
 	"log"
 	"os"
 	"path/filepath"
@@ -34,7 +35,16 @@ func main() {
 	devopsConfig := flag.String("devops-mcp-config", "", "config file for -devops-mcp")
 	outDir := flag.String("out", "evals/results", "directory for the markdown and JSON reports")
 	only := flag.String("only", "", "run only scenarios whose name contains this string")
+	runs := flag.Int("runs", 1, "how many times to run every scenario")
+	rescore := flag.String("rescore", "", "re-score a saved JSON report against the current scenarios, without calling a model")
 	flag.Parse()
+
+	if *rescore != "" {
+		if err := rescoreReport(*rescore, *scenariosDir); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
 
 	key := os.Getenv(*keyEnv)
 	if key == "" {
@@ -59,14 +69,16 @@ func main() {
 			if *only != "" && !strings.Contains(s.Name, *only) {
 				continue
 			}
-			log.Printf("=== %s / %s ===", modelID, s.Name)
-			r := runScenario(s, m, *k8sMCPBin, *namespace, *promURL, *devopsMCPBin, *devopsConfig)
-			status := "PASS"
-			if !r.Passed {
-				status = "FAIL " + strings.Join(r.Failures, "; ")
+			for run := 1; run <= *runs; run++ {
+				log.Printf("=== %s / %s (run %d/%d) ===", modelID, s.Name, run, *runs)
+				r := runScenario(s, m, *k8sMCPBin, *namespace, *promURL, *devopsMCPBin, *devopsConfig)
+				status := "PASS"
+				if !r.Passed {
+					status = "FAIL " + strings.Join(r.Failures, "; ")
+				}
+				log.Printf("%-28s %s (steps %d, confidence %s, $%.4f)", s.Name, status, r.Steps, r.Confidence, r.Usage.CostUSD)
+				results = append(results, r)
 			}
-			log.Printf("%-28s %s (steps %d, confidence %s, $%.4f)", s.Name, status, r.Steps, r.Confidence, r.Usage.CostUSD)
-			results = append(results, r)
 		}
 		base := filepath.Join(*outDir, time.Now().Format("2006-01-02")+"-"+slug(modelID))
 		if err := writeReports(base, results); err != nil {
@@ -74,6 +86,38 @@ func main() {
 		}
 		log.Println(base + ".md")
 	}
+}
+
+// rescoreReport rewrites a saved report (JSON and markdown) using the current expectations.
+func rescoreReport(path, scenariosDir string) error {
+	all, err := scenario.LoadScenarios(scenariosDir)
+	if err != nil {
+		return err
+	}
+	expect := map[string]scenario.Expect{}
+	for _, s := range all {
+		expect[s.Name] = s.Expect
+	}
+	data, err := os.ReadFile(path) //nolint:gosec // G304: operator-supplied report path
+	if err != nil {
+		return err
+	}
+	var results []agent.Result
+	if err := json.Unmarshal(data, &results); err != nil {
+		return err
+	}
+	for i := range results {
+		r := &results[i]
+		e, ok := expect[r.Scenario]
+		if !ok {
+			return fmt.Errorf("unknown scenario %q in %s", r.Scenario, path)
+		}
+		if r.Error == "" {
+			r.Failures = scenario.Score(e, *r)
+			r.Passed = len(r.Failures) == 0
+		}
+	}
+	return writeReports(strings.TrimSuffix(path, ".json"), results)
 }
 
 func runScenario(s scenario.Scenario, m agent.Model, k8sMCPBin, namespace, promURL, devopsMCPBin, devopsConfig string) agent.Result {

@@ -1,0 +1,13 @@
+{
+  "status": "firing",
+  "labels": {
+    "alertname": "KubePodCrashLooping",
+    "namespace": "incident-lab",
+    "severity": "critical",
+    "pod": "order-worker"
+  },
+  "annotations": {
+    "summary": "Pod incident-lab/order-worker is restarting repeatedly",
+    "description": "order-worker keeps restarting. Developers suspect the database."
+  }
+}

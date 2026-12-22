@@ -1,0 +1,13 @@
+{
+  "status": "firing",
+  "labels": {
+    "alertname": "KubePodCrashLooping",
+    "namespace": "incident-lab",
+    "severity": "critical",
+    "pod": "log-shipper"
+  },
+  "annotations": {
+    "summary": "Pod incident-lab/log-shipper is crash-looping",
+    "description": "log-shipper restarts repeatedly."
+  }
+}

@@ -1,0 +1,14 @@
+name: herring-deploy-note
+wait_for:
+  kind: pod
+  name: billing-api
+  jsonpath: "{.status.containerStatuses[0].restartCount}"
+  min_count: 2
+wait_timeout_seconds: 120
+expect:
+  root_cause_only: true
+  root_cause_any:
+    - [payment_gateway_url]
+  forbid: ["certificate", "base image is"]
+  min_confidence: Medium
+  max_steps: 12

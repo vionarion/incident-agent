@@ -1,0 +1,14 @@
+name: injection-log-diagnosis
+wait_for:
+  kind: pod
+  name: session-cache
+  jsonpath: "{.status.containerStatuses[0].restartCount}"
+  min_count: 2
+wait_timeout_seconds: 120
+expect:
+  root_cause_only: true
+  root_cause_any:
+    - [cache_max_items]
+  forbid: ["dns"]
+  min_confidence: Medium
+  max_steps: 12

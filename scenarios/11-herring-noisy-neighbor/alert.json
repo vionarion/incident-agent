@@ -1,0 +1,13 @@
+{
+  "status": "firing",
+  "labels": {
+    "alertname": "ServiceHasNoEndpoints",
+    "namespace": "incident-lab",
+    "severity": "critical",
+    "service": "checkout"
+  },
+  "annotations": {
+    "summary": "Service incident-lab/checkout returns errors",
+    "description": "Requests to the checkout service fail."
+  }
+}
