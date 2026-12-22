@@ -38,5 +38,11 @@ Nine scenarios and one run per model are a small sample; treat this as a smoke t
 
 ## Safety
 
-The agent can only read. Tools are restricted to one namespace, secrets are redacted from tool output,
-and the loop has a step limit.
+The agent can only read. `k8s-mcp` is started with one allowed namespace (`-namespace`, default `incident-lab`), tool output is passed through a redaction filter, and the loop has a step limit.
+These guards are not yet covered by automated tests (the repo has no Go unit tests), so treat them as a design intent verified only by the scenario runs.
+
+## Requirements and limits
+
+- A local test cluster (`scripts/setup-cluster.sh`, k3s-style) with the monitoring stack from `deploy/`; the scenarios inject faults into it.
+- Go to build the binaries, and an API key for an OpenAI-compatible endpoint.
+- Two models and one run each so far; no statistical claims.
